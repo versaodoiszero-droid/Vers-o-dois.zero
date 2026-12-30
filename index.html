@@ -1,0 +1,1679 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>VERSÃO 2.0 — Estúdio de Treinamento</title>
+  <meta name="theme-color" content="#0A0A0A">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="VERSÃO 2.0">
+  <meta name="description" content="Encontre sua melhor versão — MVP de treino, agenda, avaliação postural e periodização de 8 semanas.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              bg: '#0A0A0A',
+              surface: '#111111',
+              card: '#1A1A1A',
+              border: '#2A2A2A',
+              red: '#C4161C',
+              redHover: '#A51217',
+              redSoft: 'rgba(196, 22, 28, 0.14)',
+              muted: '#A1A1AA',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #050505;
+      color: #FFFFFF;
+      font-family: 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    @media (min-width: 640px) {
+      .app-shell {
+        max-width: 420px;
+        height: 856px;
+        margin: 20px auto;
+        border-radius: 36px;
+        box-shadow: 0 25px 60px -12px rgba(0, 0, 0, 0.9), 0 0 0 6px #222222;
+        overflow: hidden;
+      }
+    }
+
+    .app-scroll::-webkit-scrollbar { width: 4px; }
+    .app-scroll::-webkit-scrollbar-track { background: transparent; }
+    .app-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+    }
+
+    .fade-in { animation: fadeIn 0.22s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .check-pop {
+      transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s, border-color 0.2s;
+    }
+    .check-pop:active { transform: scale(0.9); }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .dark-input {
+      background-color: #111111;
+      border: 1px solid #2A2A2A;
+      color: #FFFFFF;
+    }
+    .dark-input:focus {
+      outline: none;
+      border-color: #C4161C;
+      box-shadow: 0 0 0 2px rgba(196, 22, 28, 0.25);
+    }
+  </style>
+</head>
+<body class="antialiased">
+
+  <div id="app-shell" class="app-shell bg-brand-bg min-h-screen sm:min-h-0 flex flex-col relative w-full mx-auto">
+    <div id="app-root" class="flex-1 flex flex-col min-h-0 overflow-hidden"></div>
+
+    <div id="toast" class="pointer-events-none fixed sm:absolute bottom-20 left-1/2 -translate-x-1/2 bg-brand-card text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-2xl opacity-0 transition-all duration-300 z-50 whitespace-nowrap border border-brand-border">
+      Mensagem
+    </div>
+
+    <div id="photo-modal" onclick="closePhotoModal(event)"
+      class="hidden fixed inset-0 bg-black/95 backdrop-blur-sm z-50 flex flex-col items-center justify-center p-4">
+      <div class="w-full max-w-md flex items-center justify-between text-white mb-3">
+        <div>
+          <p id="photo-modal-title" class="text-sm font-bold leading-tight">Vista Anterior</p>
+          <p id="photo-modal-date" class="text-[11px] text-brand-muted">Data não informada</p>
+        </div>
+        <button type="button" onclick="closePhotoModal()"
+          class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="w-full max-w-md bg-brand-surface rounded-2xl overflow-hidden border border-brand-border shadow-2xl">
+        <img id="photo-modal-img" src="" alt="Foto postural ampliada" class="w-full max-h-[75vh] object-contain mx-auto">
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // 0. CLIENTE SUPABASE
+    // =========================================================
+    const SUPABASE_URL = 'https://bpvmimnrfxdtdtnmlkoc.supabase.co';
+    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_wB_u-OMNZ_FJ4UnJdb5ttRg_xW4Hi-puh';
+
+    const supabaseClient = (window.supabase && typeof window.supabase.createClient === 'function')
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
+      : null;
+
+    // =========================================================
+    // 1. LOGO VETORIAL OFICIAL (SVG) - VERSÃO 2.0
+    // =========================================================
+    function renderBrandLogoSVG(sizeClass = 'w-44 h-44') {
+      return `
+        <svg class="${sizeClass} select-none" viewBox="0 0 260 245" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="VERSÃO 2.0 - Encontre sua melhor versão">
+          <path d="M 183 68 A 76 76 0 1 0 198 117" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" />
+          <path d="M 67 123 L 96 105 L 118 140 C 138 114, 166 91, 208 77 C 173 102, 146 134, 119 180 L 67 123 Z" fill="#FFFFFF" />
+          <text x="169" y="54" fill="#FFFFFF" font-family="Inter, sans-serif" font-weight="800" font-size="13" letter-spacing="1" transform="rotate(-90 169 54)" text-anchor="middle">VERSÃO</text>
+          <text x="177" y="65" fill="#C4161C" font-family="Inter, sans-serif" font-weight="900" font-size="44" letter-spacing="-2">2.</text>
+          <text x="197" y="109" fill="#C4161C" font-family="Inter, sans-serif" font-weight="900" font-size="44">0</text>
+          <defs>
+            <path id="sloganArc" d="M 48 188 A 96 96 0 0 0 198 188" />
+          </defs>
+          <text fill="#FFFFFF" font-family="Inter, sans-serif" font-weight="500" font-size="10.2" letter-spacing="1.2">
+            <textPath href="#sloganArc" startOffset="50%" text-anchor="middle">ENCONTRE SUA MELHOR VERSÃO</textPath>
+          </text>
+        </svg>
+      `;
+    }
+
+    function renderCompactLogoSVG() {
+      return `
+        <svg class="w-10 h-10 shrink-0" viewBox="0 0 260 220" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="VERSÃO 2.0">
+          <path d="M 183 68 A 76 76 0 1 0 198 117" stroke="#FFFFFF" stroke-width="18" stroke-linecap="round" />
+          <path d="M 67 123 L 96 105 L 118 140 C 138 114, 166 91, 208 77 C 173 102, 146 134, 119 180 L 67 123 Z" fill="#FFFFFF" />
+          <text x="177" y="67" fill="#C4161C" font-family="Inter, sans-serif" font-weight="900" font-size="52" letter-spacing="-2">2.</text>
+          <text x="195" y="114" fill="#C4161C" font-family="Inter, sans-serif" font-weight="900" font-size="52">0</text>
+        </svg>
+      `;
+    }
+
+    // =========================================================
+    // 2. DADOS INICIAIS
+    // =========================================================
+    const INITIAL_DATA = {
+      alunos: [
+        { id_aluno: 'A001', nome: 'Carlos Silva', iniciais: 'CS', codigo_acesso: 'C4R9', status: 'Ativo', ficha_atual: 'A', plano: 'Personal 2x' },
+        { id_aluno: 'A002', nome: 'Mariana Souza', iniciais: 'MS', codigo_acesso: 'M8T2', status: 'Ativo', ficha_atual: 'B', plano: 'Turma Aberta' },
+        { id_aluno: 'A003', nome: 'João Pedro Lima', iniciais: 'JP', codigo_acesso: 'J3K7', status: 'Ativo', ficha_atual: 'A', plano: 'Personal 3x' }
+      ],
+      treinos: [
+        { id_treino: 'T001', id_aluno: 'A001', ficha: 'A', ordem: 1, exercicio: 'Agachamento Livre', series: 4, repeticoes: '10–12', carga_ref: '40 kg', descanso: '75s', observacao: 'Descer controlado mantendo o tronco firme.' },
+        { id_treino: 'T002', id_aluno: 'A001', ficha: 'A', ordem: 2, exercicio: 'Supino Reto com Halteres', series: 3, repeticoes: '10–12', carga_ref: '18 kg (cada)', descanso: '60s', observacao: 'Escápulas fechadas no banco.' },
+        { id_treino: 'T003', id_aluno: 'A001', ficha: 'A', ordem: 3, exercicio: 'Remada Curvada', series: 3, repeticoes: '12', carga_ref: '28 kg', descanso: '60s', observacao: 'Puxar na direção do umbigo.' },
+        { id_treino: 'T004', id_aluno: 'A001', ficha: 'B', ordem: 1, exercicio: 'Levantamento Terra Romeno', series: 4, repeticoes: '10', carga_ref: '36 kg', descanso: '75s', observacao: 'Sentir alongar posteriores de coxa.' },
+        { id_treino: 'T005', id_aluno: 'A001', ficha: 'B', ordem: 2, exercicio: 'Desenvolvimento com Halteres', series: 3, repeticoes: '12', carga_ref: '12 kg (cada)', descanso: '60s', observacao: 'Abdômen firme para proteger a lombar.' },
+        { id_treino: 'T006', id_aluno: 'A001', ficha: 'C', ordem: 1, exercicio: 'Mobilidade de Quadril 90/90', series: 3, repeticoes: '45s cada', carga_ref: 'Livre', descanso: '30s', observacao: 'Transição lenta e controlada.' },
+        { id_treino: 'T007', id_aluno: 'A002', ficha: 'A', ordem: 1, exercicio: 'Agachamento Goblet', series: 3, repeticoes: '12', carga_ref: '14 kg', descanso: '60s', observacao: 'Joelhos alinhados com a ponta dos pés.' },
+        { id_treino: 'T008', id_aluno: 'A002', ficha: 'A', ordem: 2, exercicio: 'Remada Unilateral (Serrote)', series: 3, repeticoes: '12 cada', carga_ref: '10 kg', descanso: '45s', observacao: 'Estabilizar o core antes de puxar.' },
+        { id_treino: 'T009', id_aluno: 'A002', ficha: 'B', ordem: 1, exercicio: 'Elevação Pélvica', series: 4, repeticoes: '12', carga_ref: '30 kg', descanso: '60s', observacao: 'Segurar 2 segundos no topo.' },
+        { id_treino: 'T010', id_aluno: 'A002', ficha: 'B', ordem: 2, exercicio: 'Afundo Alternado', series: 3, repeticoes: '10 cada', carga_ref: '6 kg (cada)', descanso: '60s', observacao: 'Tronco ereto durante todo o passo.' },
+        { id_treino: 'T011', id_aluno: 'A003', ficha: 'A', ordem: 1, exercicio: 'Supino Inclinado', series: 4, repeticoes: '10', carga_ref: '22 kg (cada)', descanso: '75s', observacao: 'Amplitude completa sem perder tensão.' },
+        { id_treino: 'T012', id_aluno: 'A003', ficha: 'A', ordem: 2, exercicio: 'Barra Fixa Assistida', series: 4, repeticoes: '8–10', carga_ref: 'Elástico médio', descanso: '75s', observacao: 'Evitar encolher os ombros.' },
+        { id_treino: 'T013', id_aluno: 'A003', ficha: 'B', ordem: 1, exercicio: 'Agachamento Frontal', series: 4, repeticoes: '8', carga_ref: '34 kg', descanso: '90s', observacao: 'Cotovelos altos na subida.' }
+      ],
+      agenda: [
+        { id_sessao: 'S001', data: '2026-12-29', data_br: '29/12', dia_semana: 'Terça-feira', hora: '08:00', tipo_aula: 'Personal', vagas_total: 1, vagas_ocupadas: 1, status: 'Confirmado', obs: 'Foco em membros inferiores (Treino A).' },
+        { id_sessao: 'S002', data: '2026-12-29', data_br: '29/12', dia_semana: 'Terça-feira', hora: '18:30', tipo_aula: 'Mobilidade Aberta', vagas_total: 8, vagas_ocupadas: 4, status: 'Disponível', obs: 'Trazer garrafa d’água e toalha.' },
+        { id_sessao: 'S003', data: '2026-12-30', data_br: '30/12', dia_semana: 'Quarta-feira', hora: '07:00', tipo_aula: 'Liberação', vagas_total: 6, vagas_ocupadas: 6, status: 'Lotado', obs: 'Sessão de liberação miofascial com rolo.' },
+        { id_sessao: 'S004', data: '2026-12-30', data_br: '30/12', dia_semana: 'Quarta-feira', hora: '19:00', tipo_aula: 'Mobilidade Aberta', vagas_total: 8, vagas_ocupadas: 6, status: 'Pendente', obs: 'Aguardando sua confirmação de vaga.' },
+        { id_sessao: 'S005', data: '2026-12-31', data_br: '31/12', dia_semana: 'Quinta-feira', hora: '09:00', tipo_aula: 'Personal', vagas_total: 2, vagas_ocupadas: 1, status: 'Disponível', obs: 'Horário especial de final de ano.' }
+      ],
+      avaliacoes: [
+        { id_avaliacao: 'AV001', id_aluno: 'A001', data: '2026-12-15', data_br: '15/12/2026', peso_kg: 76.2, gordura_pct: 18.5, cintura_cm: 83.0, teste_mobilidade: '8,5 / 10 (Bom)', obs_treinador: 'Excelente evolução! Reduziu 2,5% de gordura e ganhou estabilidade no agachamento.', proxima_reavaliacao: '15/03/2027' },
+        { id_avaliacao: 'AV002', id_aluno: 'A001', data: '2026-09-15', data_br: '15/09/2026', peso_kg: 78.5, gordura_pct: 21.0, cintura_cm: 86.0, teste_mobilidade: '7,0 / 10 (Regular)', obs_treinador: 'Ótima base de força. Priorizar mobilidade de tornozelo e quadril.', proxima_reavaliacao: '15/12/2026' },
+        { id_avaliacao: 'AV003', id_aluno: 'A002', data: '2026-12-10', data_br: '10/12/2026', peso_kg: 61.8, gordura_pct: 23.0, cintura_cm: 71.0, teste_mobilidade: '9,0 / 10 (Ótimo)', obs_treinador: 'Ótima consistência na turma aberta. Melhora clara na mobilidade.', proxima_reavaliacao: '10/03/2027' },
+        { id_avaliacao: 'AV004', id_aluno: 'A003', data: '2026-12-20', data_br: '20/12/2026', peso_kg: 82.0, gordura_pct: 15.2, cintura_cm: 81.5, teste_mobilidade: '8,0 / 10 (Bom)', obs_treinador: 'Ganho de massa magra consistente sem aumento de cintura.', proxima_reavaliacao: '20/03/2027' }
+      ]
+    };
+
+    // =========================================================
+    // 3. CHAVES LOCAIS, TABELA 1RM E ESTADO GLOBAL
+    // =========================================================
+    const STORAGE_KEYS = {
+      alunos: 'v2_estudio_alunos_v1',
+      treinos: 'v2_estudio_treinos_v1',
+      feitos: 'v2_estudio_feitos_v1',
+      agenda: 'v2_estudio_agenda_v1',
+      avaliacoes: 'v2_estudio_avaliacoes_v1',
+      postural: 'v2_estudio_postural_v1',
+      periodizacao: 'v2_estudio_periodizacao_v1',
+      rmTestes: 'v2_estudio_rm_testes_v1'
+    };
+
+    const RM_TABLE = [
+      { min: 1, max: 1, pct: 100, maxReps: 1 },
+      { min: 2, max: 3, pct: 95, maxReps: 3 },
+      { min: 4, max: 5, pct: 90, maxReps: 5 },
+      { min: 6, max: 7, pct: 85, maxReps: 7 },
+      { min: 8, max: 10, pct: 80, maxReps: 10 },
+      { min: 11, max: 12, pct: 75, maxReps: 12 },
+      { min: 13, max: 15, pct: 70, maxReps: 15 },
+      { min: 16, max: 18, pct: 65, maxReps: 18 },
+      { min: 19, max: 20, pct: 60, maxReps: 20 },
+      { min: 21, max: 30, pct: 50, maxReps: 30 }
+    ];
+
+    const INTENSITY_OPTIONS = [50, 60, 65, 70, 75, 80, 85, 90, 95, 100];
+
+    function getTestPctFromReps(reps) {
+      const r = Math.max(1, Math.min(30, parseInt(reps, 10) || 1));
+      const row = RM_TABLE.find(item => r >= item.min && r <= item.max);
+      return row ? row.pct : 50;
+    }
+
+    function getMaxRepsFromIntensity(pct) {
+      const p = parseInt(pct, 10);
+      const row = RM_TABLE.find(item => item.pct === p);
+      return row ? row.maxReps : 12;
+    }
+
+    function calc1RM(cargaTeste, repsTeste) {
+      const c = parseFloat(cargaTeste) || 0;
+      if (c <= 0) return 0;
+      const pct = getTestPctFromReps(repsTeste);
+      return c / (pct / 100);
+    }
+
+    function calcWeekLoad(rm1, pctIntensidade) {
+      if (!rm1 || rm1 <= 0) return 0;
+      return rm1 * ((parseFloat(pctIntensidade) || 70) / 100);
+    }
+
+    function calcWeekReps(pctIntensidade, pctTrabalho) {
+      const maxR = getMaxRepsFromIntensity(pctIntensidade);
+      return Math.max(1, Math.round(maxR * ((parseFloat(pctTrabalho) || 80) / 100)));
+    }
+
+    function buildDefaultPeriodizacao() {
+      return {
+        activeWeek: 1,
+        weeks: [
+          { week: 1, intensity: 70, work: 80 },
+          { week: 2, intensity: 70, work: 90 },
+          { week: 3, intensity: 75, work: 80 },
+          { week: 4, intensity: 75, work: 90 },
+          { week: 5, intensity: 80, work: 80 },
+          { week: 6, intensity: 80, work: 90 },
+          { week: 7, intensity: 85, work: 80 },
+          { week: 8, intensity: 85, work: 90 }
+        ]
+      };
+    }
+
+    const INITIAL_RM_TESTES = {
+      'T001': { carga_teste: 10, reps_teste: 10 },
+      'T002': { carga_teste: 18, reps_teste: 10 },
+      'T003': { carga_teste: 28, reps_teste: 12 },
+      'T004': { carga_teste: 36, reps_teste: 10 },
+      'T005': { carga_teste: 12, reps_teste: 12 }
+    };
+
+    const INITIAL_PERIODIZACAO = {
+      'A001': buildDefaultPeriodizacao(),
+      'A002': buildDefaultPeriodizacao(),
+      'A003': buildDefaultPeriodizacao()
+    };
+
+    const POSTURAL_ANGLES = [
+      { key: 'anterior', label: 'Vista Anterior', sub: 'Frente' },
+      { key: 'posterior', label: 'Vista Posterior', sub: 'Costas' },
+      { key: 'lateral_direita', label: 'Lateral Direita', sub: 'Perfil dir.' },
+      { key: 'lateral_esquerda', label: 'Lateral Esquerda', sub: 'Perfil esq.' }
+    ];
+
+    const TEACHER_PIN = '1234';
+
+    function loadStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : JSON.parse(JSON.stringify(fallback));
+      } catch (e) {
+        return JSON.parse(JSON.stringify(fallback));
+      }
+    }
+
+    function saveStorage(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {
+        showToast('Espaço de armazenamento local cheio.');
+      }
+    }
+
+    let state = {
+      role: null,
+      loginTab: 'student',
+      loginError: '',
+      cloudStatus: 'conectando',
+      currentStudentId: 'A001',
+      studentTab: 'treino',
+      selectedFicha: 'A',
+      agendaFilter: 'Todas',
+      teacherTab: 'treinos',
+      teacherStudentId: 'A001',
+      teacherFicha: 'A',
+      alunos: loadStorage(STORAGE_KEYS.alunos, INITIAL_DATA.alunos),
+      treinos: loadStorage(STORAGE_KEYS.treinos, INITIAL_DATA.treinos),
+      completedExercises: loadStorage(STORAGE_KEYS.feitos, {}),
+      agendaSessions: loadStorage(STORAGE_KEYS.agenda, INITIAL_DATA.agenda),
+      avaliacoes: loadStorage(STORAGE_KEYS.avaliacoes, INITIAL_DATA.avaliacoes),
+      posturalData: loadStorage(STORAGE_KEYS.postural, {}),
+      periodizacao: loadStorage(STORAGE_KEYS.periodizacao, INITIAL_PERIODIZACAO),
+      rmTestes: loadStorage(STORAGE_KEYS.rmTestes, INITIAL_RM_TESTES),
+      showCalcSection: true,
+      selectedWeekPreview: null
+    };
+
+    // =========================================================
+    // 3B. CAMADA DE SINCRONIZAÇÃO SUPABASE
+    // =========================================================
+    async function syncFromSupabase() {
+      if (!supabaseClient) {
+        state.cloudStatus = 'local';
+        return;
+      }
+      try {
+        const [profRes, alunosRes, regRes] = await Promise.allSettled([
+          supabaseClient.from('professores').select('*').limit(5),
+          supabaseClient.from('alunos').select('*').limit(100),
+          supabaseClient.from('registros_aluno').select('*').limit(500)
+        ]);
+
+        if (alunosRes.status === 'fulfilled' && !alunosRes.value.error && Array.isArray(alunosRes.value.data) && alunosRes.value.data.length) {
+          state.alunos = alunosRes.value.data.map(a => ({
+            id_aluno: a.id_aluno || a.id,
+            nome: a.nome || 'Aluno',
+            iniciais: a.iniciais || (a.nome ? a.nome.slice(0, 2).toUpperCase() : 'AL'),
+            codigo_acesso: a.codigo_acesso || a.codigo || 'A001',
+            status: a.status || 'Ativo',
+            ficha_atual: a.ficha_atual || 'A',
+            plano: a.plano || 'Plano Padrão'
+          }));
+          saveStorage(STORAGE_KEYS.alunos, state.alunos);
+        }
+
+        if (regRes.status === 'fulfilled' && !regRes.value.error && Array.isArray(regRes.value.data)) {
+          for (const row of regRes.value.data) {
+            const payload = row.payload || row.dados || row.data;
+            if (!payload) continue;
+            if (row.tipo === 'treinos' && Array.isArray(payload)) {
+              state.treinos = payload;
+              saveStorage(STORAGE_KEYS.treinos, state.treinos);
+            } else if (row.tipo === 'agenda' && Array.isArray(payload)) {
+              state.agendaSessions = payload;
+              saveStorage(STORAGE_KEYS.agenda, state.agendaSessions);
+            } else if (row.tipo === 'avaliacoes' && Array.isArray(payload)) {
+              state.avaliacoes = payload;
+              saveStorage(STORAGE_KEYS.avaliacoes, state.avaliacoes);
+            } else if (row.tipo === 'feitos' && typeof payload === 'object') {
+              state.completedExercises = payload;
+              saveStorage(STORAGE_KEYS.feitos, state.completedExercises);
+            } else if (row.tipo === 'rmTestes' && typeof payload === 'object') {
+              state.rmTestes = payload;
+              saveStorage(STORAGE_KEYS.rmTestes, state.rmTestes);
+            } else if (row.tipo === 'periodizacao' && typeof payload === 'object') {
+              state.periodizacao = payload;
+              saveStorage(STORAGE_KEYS.periodizacao, state.periodizacao);
+            }
+          }
+        }
+
+        const hasError =
+          (alunosRes.status === 'fulfilled' && alunosRes.value.error) ||
+          (regRes.status === 'fulfilled' && regRes.value.error) ||
+          (profRes.status === 'fulfilled' && profRes.value.error);
+
+        state.cloudStatus = hasError ? 'parcial' : 'online';
+      } catch (e) {
+        state.cloudStatus = 'local';
+      }
+    }
+
+    async function pushRegistroToSupabase(tipo, payload, idAluno = 'GLOBAL') {
+      if (!supabaseClient) return;
+      try {
+        await supabaseClient
+          .from('registros_aluno')
+          .upsert(
+            { id_aluno: idAluno, tipo, payload, updated_at: new Date().toISOString() },
+            { onConflict: 'id_aluno,tipo' }
+          );
+      } catch (e) {
+        // Mantém cache local sem travar a UX
+      }
+    }
+
+    function persistState(key, value, cloudTipo = null, idAluno = 'GLOBAL') {
+      saveStorage(key, value);
+      if (cloudTipo) {
+        pushRegistroToSupabase(cloudTipo, value, idAluno);
+      }
+    }
+
+    function getStudentPeriodizacao(studentId) {
+      if (!state.periodizacao[studentId]) {
+        state.periodizacao[studentId] = buildDefaultPeriodizacao();
+        persistState(STORAGE_KEYS.periodizacao, state.periodizacao, 'periodizacao', studentId);
+      }
+      return state.periodizacao[studentId];
+    }
+
+    function getExerciseTest(idTreino) {
+      if (!state.rmTestes[idTreino]) {
+        state.rmTestes[idTreino] = { carga_teste: '', reps_teste: 10 };
+      }
+      return state.rmTestes[idTreino];
+    }
+
+    // =========================================================
+    // 4. UTILITÁRIOS (TOAST, FORMATAÇÃO, FOTOS)
+    // =========================================================
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('opacity-0', 'translate-y-2');
+      el.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100', 'translate-y-0');
+        el.classList.add('opacity-0', 'translate-y-2');
+      }, 2400);
+    }
+
+    function formatDecimalBR(num) {
+      if (num === null || num === undefined || isNaN(num)) return '-';
+      return Number(num).toFixed(1).replace('.', ',');
+    }
+
+    function getStudentById(id) {
+      return state.alunos.find(a => a.id_aluno === id) || state.alunos[0] || INITIAL_DATA.alunos[0];
+    }
+
+    function getStudentPostural(studentId) {
+      if (!state.posturalData[studentId]) {
+        state.posturalData[studentId] = { photos: {}, data_foto: '', obs: '' };
+      }
+      return state.posturalData[studentId];
+    }
+
+    function compressImageToDataURL(file, maxSize = 860, quality = 0.72) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Erro ao ler imagem.'));
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Imagem inválida.'));
+          img.onload = () => {
+            let { width, height } = img;
+            if (width > height && width > maxSize) {
+              height = Math.round((height * maxSize) / width);
+              width = maxSize;
+            } else if (height >= width && height > maxSize) {
+              width = Math.round((width * maxSize) / height);
+              height = maxSize;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handlePosturalPhotoUpload(studentId, angleKey, inputEl) {
+      const file = inputEl.files && inputEl.files[0];
+      if (!file) return;
+      try {
+        showToast('Processando foto...');
+        const dataUrl = await compressImageToDataURL(file);
+        const sp = getStudentPostural(studentId);
+        sp.photos[angleKey] = dataUrl;
+        if (!sp.data_foto) {
+          const now = new Date();
+          sp.data_foto = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+        }
+        saveStorage(STORAGE_KEYS.postural, state.posturalData);
+        renderApp();
+        showToast('Foto postural salva no aparelho!');
+      } catch (err) {
+        showToast('Erro ao salvar a foto.');
+      } finally {
+        inputEl.value = '';
+      }
+    }
+
+    function removePosturalPhoto(studentId, angleKey) {
+      const sp = getStudentPostural(studentId);
+      if (sp.photos[angleKey]) {
+        delete sp.photos[angleKey];
+        saveStorage(STORAGE_KEYS.postural, state.posturalData);
+        renderApp();
+        showToast('Foto removida.');
+      }
+    }
+
+    function updatePosturalMeta(studentId, field, value) {
+      const sp = getStudentPostural(studentId);
+      sp[field] = value;
+      saveStorage(STORAGE_KEYS.postural, state.posturalData);
+    }
+
+    function openPhotoModal(studentId, angleKey, label) {
+      const sp = getStudentPostural(studentId);
+      const src = sp.photos[angleKey];
+      if (!src) return;
+      document.getElementById('photo-modal-title').textContent = label;
+      document.getElementById('photo-modal-date').textContent = sp.data_foto
+        ? `Registrada em ${sp.data_foto}`
+        : 'Data não informada';
+      document.getElementById('photo-modal-img').src = src;
+      document.getElementById('photo-modal').classList.remove('hidden');
+    }
+
+    function closePhotoModal(event) {
+      if (event && event.target !== event.currentTarget) return;
+      document.getElementById('photo-modal').classList.add('hidden');
+    }
+
+    function renderPosturalSection(studentId) {
+      const sp = getStudentPostural(studentId);
+      const count = Object.keys(sp.photos).length;
+
+      const slots = POSTURAL_ANGLES.map(angle => {
+        const src = sp.photos[angle.key];
+        const inputId = `postural-${studentId}-${angle.key}`;
+        if (src) {
+          return `
+            <div class="bg-brand-surface rounded-2xl border border-brand-border overflow-hidden flex flex-col">
+              <div class="relative aspect-[3/4] bg-black">
+                <img src="${src}" alt="${angle.label}" onclick="openPhotoModal('${studentId}', '${angle.key}', '${angle.label}')"
+                  class="w-full h-full object-cover cursor-pointer">
+                <button type="button" onclick="openPhotoModal('${studentId}', '${angle.key}', '${angle.label}')"
+                  class="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/70 text-white flex items-center justify-center border border-white/15">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                </button>
+              </div>
+              <div class="p-2 bg-brand-card border-t border-brand-border">
+                <p class="text-[11px] font-bold text-white truncate">${angle.label}</p>
+                <div class="flex items-center justify-between gap-1 mt-1.5">
+                  <label for="${inputId}" class="text-[10px] font-semibold text-white bg-white/10 hover:bg-white/20 px-2 py-1 rounded-lg cursor-pointer">Trocar</label>
+                  <button type="button" onclick="removePosturalPhoto('${studentId}', '${angle.key}')" class="text-[10px] font-semibold text-red-400 bg-brand-redSoft hover:bg-brand-red/30 px-2 py-1 rounded-lg">Remover</button>
+                </div>
+              </div>
+              <input id="${inputId}" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePosturalPhotoUpload('${studentId}', '${angle.key}', this)">
+            </div>
+          `;
+        }
+        return `
+          <label for="${inputId}"
+            class="aspect-[3/4] bg-brand-surface hover:bg-white/5 border border-dashed border-brand-border hover:border-brand-red/60 rounded-2xl p-3 flex flex-col items-center justify-center text-center cursor-pointer transition-colors">
+            <div class="w-10 h-10 rounded-2xl bg-brand-card border border-brand-border flex items-center justify-center text-brand-muted mb-2">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            </div>
+            <p class="text-[11px] font-bold text-white leading-tight">${angle.label}</p>
+            <p class="text-[10px] text-brand-muted mt-0.5">${angle.sub}</p>
+            <span class="mt-2.5 text-[10px] font-bold text-white bg-brand-red/20 border border-brand-red/40 px-2.5 py-1 rounded-full">+ Foto</span>
+            <input id="${inputId}" type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePosturalPhotoUpload('${studentId}', '${angle.key}', this)">
+          </label>
+        `;
+      }).join('');
+
+      return `
+        <div class="bg-brand-card rounded-2xl p-4 border border-brand-border space-y-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-white">Fotos da Avaliação Postural</h3>
+              <p class="text-[11px] text-brand-muted">Toque em cada ângulo para tirar ou enviar foto</p>
+            </div>
+            <span class="text-[10px] font-bold bg-brand-redSoft text-red-400 border border-brand-red/30 px-2 py-0.5 rounded-full shrink-0">${count}/4</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">${slots}</div>
+          <div class="pt-2.5 border-t border-brand-border space-y-2.5">
+            <div class="flex items-center gap-2">
+              <label class="text-[11px] font-semibold text-brand-muted whitespace-nowrap">Data das fotos:</label>
+              <input type="text" placeholder="Ex.: 29/12/2026" value="${sp.data_foto || ''}"
+                oninput="updatePosturalMeta('${studentId}', 'data_foto', this.value)"
+                class="dark-input flex-1 rounded-xl px-3 py-1.5 text-xs">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-brand-muted mb-1">Observação postural:</label>
+              <textarea rows="2" placeholder="Ex.: Leve anteriorização de ombros..."
+                oninput="updatePosturalMeta('${studentId}', 'obs', this.value)"
+                class="dark-input w-full rounded-xl px-3 py-2 text-xs resize-none">${sp.obs || ''}</textarea>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================
+    // 5. TELA DE LOGIN (ALUNO & PROFESSOR)
+    // =========================================================
+    function setLoginTab(tab) {
+      state.loginTab = tab;
+      state.loginError = '';
+      renderApp();
+    }
+
+    function handleStudentLogin(event) {
+      event.preventDefault();
+      const input = document.getElementById('login-student-code').value.trim().toUpperCase();
+      const found = state.alunos.find(
+        a => String(a.codigo_acesso || '').toUpperCase() === input || String(a.id_aluno || '').toUpperCase() === input
+      );
+      if (!found) {
+        state.loginError = 'Código ou ID não encontrado. Tente C4R9, M8T2 ou J3K7.';
+        renderApp();
+        return;
+      }
+      state.role = 'student';
+      state.currentStudentId = found.id_aluno;
+      state.selectedFicha = found.ficha_atual || 'A';
+      state.studentTab = 'treino';
+      state.loginError = '';
+      renderApp();
+      showToast(`Bem-vindo(a), ${found.nome.split(' ')[0]}!`);
+    }
+
+    function handleTeacherLogin(event) {
+      event.preventDefault();
+      const pin = document.getElementById('login-teacher-pin').value.trim();
+      if (pin !== TEACHER_PIN) {
+        state.loginError = 'PIN incorreto. Use 1234 para testar o painel.';
+        renderApp();
+        return;
+      }
+      state.role = 'teacher';
+      state.teacherTab = 'treinos';
+      state.loginError = '';
+      renderApp();
+      showToast('Painel do Professor liberado.');
+    }
+
+    function logout() {
+      state.role = null;
+      state.loginError = '';
+      renderApp();
+    }
+
+    function renderCloudBadge() {
+      if (state.cloudStatus === 'online') {
+        return '<span class="text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">Supabase online</span>';
+      }
+      if (state.cloudStatus === 'parcial') {
+        return '<span class="text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 px-2.5 py-0.5 rounded-full">Cache + Supabase</span>';
+      }
+      return '<span class="text-[10px] font-bold bg-white/10 text-brand-muted border border-brand-border px-2.5 py-0.5 rounded-full">Modo local</span>';
+    }
+
+    function renderLoginScreen() {
+      const isStudent = state.loginTab === 'student';
+      return `
+        <div class="flex-1 flex flex-col justify-center px-6 py-8 overflow-y-auto app-scroll bg-brand-bg fade-in">
+          <div class="flex flex-col items-center text-center mb-5">
+            ${renderBrandLogoSVG('w-48 h-44')}
+            <div class="mt-2">${renderCloudBadge()}</div>
+          </div>
+
+          <div class="bg-brand-card border border-brand-border rounded-3xl p-5 shadow-2xl space-y-4">
+            <div class="grid grid-cols-2 gap-1.5 bg-brand-surface p-1 rounded-2xl border border-brand-border">
+              <button type="button" onclick="setLoginTab('student')"
+                class="py-2.5 rounded-xl text-xs font-bold transition-all ${isStudent ? 'bg-brand-red text-white shadow' : 'text-brand-muted hover:text-white'}">
+                Sou Aluno
+              </button>
+              <button type="button" onclick="setLoginTab('teacher')"
+                class="py-2.5 rounded-xl text-xs font-bold transition-all ${!isStudent ? 'bg-brand-red text-white shadow' : 'text-brand-muted hover:text-white'}">
+                Sou Professor
+              </button>
+            </div>
+
+            ${state.loginError ? `
+              <div class="bg-brand-redSoft border border-brand-red/40 text-red-300 text-[11px] font-medium px-3 py-2 rounded-xl">
+                ${state.loginError}
+              </div>
+            ` : ''}
+
+            ${isStudent ? `
+              <form onsubmit="handleStudentLogin(event)" class="space-y-3">
+                <div>
+                  <label for="login-student-code" class="block text-[11px] font-semibold text-brand-muted mb-1.5">
+                    ID ou Código de Acesso
+                  </label>
+                  <input id="login-student-code" type="text" required placeholder="Ex.: C4R9 ou A001"
+                    class="dark-input w-full rounded-xl px-4 py-3 text-sm font-semibold uppercase tracking-wider placeholder:normal-case placeholder:font-normal placeholder:text-zinc-600">
+                </div>
+                <button type="submit"
+                  class="w-full bg-brand-red hover:bg-brand-redHover text-white font-bold text-sm py-3 rounded-xl transition-colors shadow-lg shadow-brand-red/20">
+                  Entrar no Meu Treino
+                </button>
+                <div class="pt-2 border-t border-brand-border text-[11px] text-brand-muted">
+                  <p class="font-semibold text-zinc-300 mb-1">Códigos de teste:</p>
+                  <div class="flex flex-wrap gap-1.5">
+                    <span class="bg-brand-surface border border-brand-border px-2 py-0.5 rounded-lg"><strong class="text-white">C4R9</strong> Carlos</span>
+                    <span class="bg-brand-surface border border-brand-border px-2 py-0.5 rounded-lg"><strong class="text-white">M8T2</strong> Mariana</span>
+                    <span class="bg-brand-surface border border-brand-border px-2 py-0.5 rounded-lg"><strong class="text-white">J3K7</strong> João</span>
+                  </div>
+                </div>
+              </form>
+            ` : `
+              <form onsubmit="handleTeacherLogin(event)" class="space-y-3">
+                <div>
+                  <label for="login-teacher-pin" class="block text-[11px] font-semibold text-brand-muted mb-1.5">
+                    PIN do Professor
+                  </label>
+                  <input id="login-teacher-pin" type="password" inputmode="numeric" required placeholder="Digite seu PIN"
+                    class="dark-input w-full rounded-xl px-4 py-3 text-sm font-semibold tracking-widest placeholder:font-normal placeholder:tracking-normal placeholder:text-zinc-600">
+                </div>
+                <button type="submit"
+                  class="w-full bg-brand-red hover:bg-brand-redHover text-white font-bold text-sm py-3 rounded-xl transition-colors shadow-lg shadow-brand-red/20">
+                  Acessar Painel do Professor
+                </button>
+                <p class="text-[11px] text-brand-muted text-center pt-1">
+                  PIN de demonstração: <strong class="text-white">1234</strong>
+                </p>
+              </form>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================
+    // 6. MODO ALUNO
+    // =========================================================
+    function switchStudentTab(tab) {
+      state.studentTab = tab;
+      renderApp();
+    }
+
+    function selectStudentFicha(ficha) {
+      state.selectedFicha = ficha;
+      renderApp();
+    }
+
+    function selectStudentWeek(weekNum) {
+      state.selectedWeekPreview = weekNum;
+      renderApp();
+    }
+
+    function toggleExerciseDone(idTreino) {
+      const student = state.currentStudentId;
+      if (!state.completedExercises[student]) state.completedExercises[student] = {};
+      state.completedExercises[student][idTreino] = !state.completedExercises[student][idTreino];
+      persistState(STORAGE_KEYS.feitos, state.completedExercises, 'feitos', student);
+      renderApp();
+    }
+
+    function setAgendaFilter(filter) {
+      state.agendaFilter = filter;
+      renderApp();
+    }
+
+    function toggleAgendaBooking(idSessao) {
+      const idx = state.agendaSessions.findIndex(s => s.id_sessao === idSessao);
+      if (idx === -1) return;
+      const s = state.agendaSessions[idx];
+      if (s.status === 'Confirmado') {
+        s.status = 'Disponível';
+        s.vagas_ocupadas = Math.max(0, s.vagas_ocupadas - 1);
+        showToast('Presença cancelada.');
+      } else if (s.vagas_ocupadas < s.vagas_total) {
+        s.status = 'Confirmado';
+        s.vagas_ocupadas += 1;
+        showToast('Presença confirmada!');
+      } else {
+        showToast('Sessão lotada no momento.');
+      }
+      persistState(STORAGE_KEYS.agenda, state.agendaSessions, 'agenda', 'GLOBAL');
+      renderApp();
+    }
+
+    function renderStudentTreino() {
+      const list = state.treinos
+        .filter(t => t.id_aluno === state.currentStudentId && t.ficha === state.selectedFicha)
+        .sort((a, b) => a.ordem - b.ordem);
+      const doneMap = state.completedExercises[state.currentStudentId] || {};
+      const doneCount = list.filter(item => doneMap[item.id_treino]).length;
+      const pct = list.length ? Math.round((doneCount / list.length) * 100) : 0;
+
+      const per = getStudentPeriodizacao(state.currentStudentId);
+      const activeWeekNum = state.selectedWeekPreview || per.activeWeek || 1;
+      const weekCfg = per.weeks.find(w => w.week === activeWeekNum) || per.weeks[0];
+      const weekMaxRM = getMaxRepsFromIntensity(weekCfg.intensity);
+      const weekTargetReps = calcWeekReps(weekCfg.intensity, weekCfg.work);
+
+      const fichaBtns = ['A', 'B', 'C'].map(f => `
+        <button type="button" onclick="selectStudentFicha('${f}')"
+          class="flex-1 py-2 rounded-xl text-xs font-bold border transition-all ${
+            state.selectedFicha === f
+              ? 'bg-brand-red text-white border-brand-red'
+              : 'bg-brand-card text-brand-muted border-brand-border hover:text-white'
+          }">
+          Treino ${f}
+        </button>
+      `).join('');
+
+      const weekBtns = per.weeks.map(w => `
+        <button type="button" onclick="selectStudentWeek(${w.week})"
+          class="whitespace-nowrap px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all ${
+            activeWeekNum === w.week
+              ? 'bg-white text-black border-white shadow'
+              : w.week === per.activeWeek
+                ? 'bg-brand-redSoft text-red-300 border-brand-red/40'
+                : 'bg-brand-card text-brand-muted border-brand-border hover:text-white'
+          }">
+          S${w.week}${w.week === per.activeWeek ? ' •' : ''}
+        </button>
+      `).join('');
+
+      const cards = list.length ? list.map(ex => {
+        const isDone = !!doneMap[ex.id_treino];
+        const test = state.rmTestes[ex.id_treino];
+        const hasRM = test && parseFloat(test.carga_teste) > 0;
+        const rm1 = hasRM ? calc1RM(test.carga_teste, test.reps_teste) : 0;
+        const loadDisplay = hasRM
+          ? `${formatDecimalBR(calcWeekLoad(rm1, weekCfg.intensity))} kg`
+          : ex.carga_ref;
+        const repsDisplay = hasRM ? `${weekTargetReps}` : ex.repeticoes;
+
+        return `
+          <div class="bg-brand-card border ${isDone ? 'border-emerald-500/40' : 'border-brand-border'} rounded-2xl p-4 transition-colors">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="text-[10px] font-extrabold text-brand-red bg-brand-redSoft px-2 py-0.5 rounded-md">#${ex.ordem}</span>
+                  <h3 class="text-sm font-bold ${isDone ? 'line-through text-brand-muted' : 'text-white'} truncate">${ex.exercicio}</h3>
+                </div>
+                <div class="flex flex-wrap gap-1.5 mt-2.5">
+                  <span class="text-[11px] bg-brand-surface border border-brand-border text-zinc-200 px-2.5 py-1 rounded-lg font-semibold">${ex.series}x ${repsDisplay} reps</span>
+                  <span class="text-[11px] bg-brand-surface border ${hasRM ? 'border-brand-red/50 text-white' : 'border-brand-border text-zinc-200'} px-2.5 py-1 rounded-lg font-bold">${loadDisplay}</span>
+                  <span class="text-[11px] bg-brand-surface border border-brand-border text-brand-muted px-2.5 py-1 rounded-lg">Desc. ${ex.descanso}</span>
+                </div>
+                ${hasRM ? `
+                  <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                    <span class="text-[10px] font-bold bg-brand-redSoft text-red-300 border border-brand-red/30 px-2 py-0.5 rounded-full">
+                      ${weekCfg.intensity}% int. · ${weekCfg.work}% trab.
+                    </span>
+                    <span class="text-[10px] text-brand-muted">
+                      1RM: ${formatDecimalBR(rm1)} kg (${weekMaxRM} RM)
+                    </span>
+                  </div>
+                ` : ''}
+                ${ex.observacao ? `<p class="text-[11px] text-brand-muted mt-2 leading-relaxed">${ex.observacao}</p>` : ''}
+              </div>
+              <button type="button" onclick="toggleExerciseDone('${ex.id_treino}')"
+                class="check-pop w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                  isDone
+                    ? 'bg-emerald-500 border-emerald-500 text-white'
+                    : 'bg-brand-surface border-brand-border text-transparent hover:border-brand-red'
+                }">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('') : `
+        <div class="bg-brand-card border border-brand-border rounded-2xl p-6 text-center">
+          <p class="text-xs text-brand-muted">Nenhum exercício cadastrado na Ficha ${state.selectedFicha}.</p>
+        </div>
+      `;
+
+      return `
+        <div class="fade-in space-y-3.5">
+          <div class="flex gap-2">${fichaBtns}</div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="font-bold text-zinc-300">Periodização • Semana ${activeWeekNum} ${activeWeekNum === per.activeWeek ? '<span class="text-brand-red">(Ativa)</span>' : ''}</span>
+              <span class="text-brand-muted">${weekCfg.intensity}% int. · ${weekCfg.work}% trab.</span>
+            </div>
+            <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">${weekBtns}</div>
+          </div>
+
+          <div class="bg-brand-card border border-brand-border rounded-2xl p-4">
+            <div class="flex items-center justify-between text-xs mb-2">
+              <span class="font-bold text-white">Progresso do Treino ${state.selectedFicha}</span>
+              <span class="font-extrabold text-brand-red">${doneCount}/${list.length} (${pct}%)</span>
+            </div>
+            <div class="w-full h-2 bg-brand-surface rounded-full overflow-hidden">
+              <div class="h-full bg-brand-red rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+            </div>
+          </div>
+
+          <div class="space-y-3">${cards}</div>
+        </div>
+      `;
+    }
+
+    function renderStudentAgenda() {
+      const filters = ['Todas', 'Personal', 'Mobilidade Aberta', 'Liberação'];
+      const filtered = state.agendaFilter === 'Todas'
+        ? state.agendaSessions
+        : state.agendaSessions.filter(s => s.tipo_aula === state.agendaFilter);
+
+      const filterBtns = filters.map(f => `
+        <button type="button" onclick="setAgendaFilter('${f}')"
+          class="whitespace-nowrap px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+            state.agendaFilter === f
+              ? 'bg-brand-red text-white border-brand-red'
+              : 'bg-brand-card text-brand-muted border-brand-border hover:text-white'
+          }">
+          ${f}
+        </button>
+      `).join('');
+
+      const cards = filtered.map(s => {
+        const livres = Math.max(0, s.vagas_total - s.vagas_ocupadas);
+        const isConfirmed = s.status === 'Confirmado';
+        const isFull = livres === 0 && !isConfirmed;
+
+        const badgeClass = isConfirmed
+          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+          : s.status === 'Lotado'
+            ? 'bg-brand-redSoft text-red-400 border-brand-red/30'
+            : s.status === 'Pendente'
+              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+              : 'bg-white/10 text-zinc-200 border-white/15';
+
+        return `
+          <div class="bg-brand-card border border-brand-border rounded-2xl p-4 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <p class="text-[11px] font-semibold text-brand-muted">${s.dia_semana} • ${s.data_br}</p>
+                <h3 class="text-base font-extrabold text-white mt-0.5">${s.hora} — ${s.tipo_aula}</h3>
+              </div>
+              <span class="text-[10px] font-bold border px-2.5 py-1 rounded-full ${badgeClass}">${s.status}</span>
+            </div>
+            <p class="text-xs text-brand-muted">${s.obs || 'Sem observações.'}</p>
+            <div class="flex items-center justify-between pt-2.5 border-t border-brand-border">
+              <span class="text-[11px] text-zinc-300 font-semibold">
+                ${livres} ${livres === 1 ? 'vaga livre' : 'vagas livres'} <span class="text-brand-muted font-normal">(${s.vagas_ocupadas}/${s.vagas_total})</span>
+              </span>
+              <button type="button" onclick="toggleAgendaBooking('${s.id_sessao}')" ${isFull ? 'disabled' : ''}
+                class="text-xs font-bold px-3.5 py-1.5 rounded-xl transition-colors ${
+                  isConfirmed
+                    ? 'bg-brand-surface border border-brand-border text-zinc-200 hover:bg-white/10'
+                    : isFull
+                      ? 'bg-brand-surface text-zinc-600 cursor-not-allowed border border-brand-border'
+                      : 'bg-brand-red hover:bg-brand-redHover text-white'
+                }">
+                ${isConfirmed ? 'Cancelar' : isFull ? 'Lotado' : 'Confirmar'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="fade-in space-y-4">
+          <div>
+            <h2 class="text-base font-bold text-white">Agenda do Estúdio</h2>
+            <p class="text-xs text-brand-muted">Confirme sua presença nas sessões</p>
+          </div>
+          <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">${filterBtns}</div>
+          <div class="space-y-3">${cards}</div>
+        </div>
+      `;
+    }
+
+    function renderStudentEvolucao() {
+      const history = state.avaliacoes
+        .filter(av => av.id_aluno === state.currentStudentId)
+        .sort((a, b) => b.data.localeCompare(a.data));
+
+      const latest = history[0];
+      const prev = history[1] || null;
+
+      const deltaBadge = (curr, old, unit) => {
+        if (!old) return '';
+        const diff = curr - old;
+        if (Math.abs(diff) < 0.05) return `<span class="text-[10px] text-brand-muted">Estável</span>`;
+        const improved = diff < 0;
+        return `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${improved ? 'bg-emerald-500/15 text-emerald-400' : 'bg-brand-redSoft text-red-400'}">${diff > 0 ? '+' : ''}${formatDecimalBR(diff)}${unit}</span>`;
+      };
+
+      return `
+        <div class="fade-in space-y-4">
+          <div>
+            <h2 class="text-base font-bold text-white">Minha Evolução</h2>
+            <p class="text-xs text-brand-muted">Última avaliação: <strong class="text-white">${latest ? latest.data_br : '—'}</strong></p>
+          </div>
+
+          ${latest ? `
+            <div class="grid grid-cols-2 gap-3">
+              <div class="bg-brand-card border border-brand-border rounded-2xl p-3.5">
+                <p class="text-[10px] uppercase font-bold text-brand-muted">Peso</p>
+                <p class="text-2xl font-extrabold text-white mt-1">${formatDecimalBR(latest.peso_kg)}<span class="text-xs font-semibold text-brand-muted ml-1">kg</span></p>
+                <div class="mt-1.5">${deltaBadge(latest.peso_kg, prev?.peso_kg, ' kg')}</div>
+              </div>
+              <div class="bg-brand-card border border-brand-border rounded-2xl p-3.5">
+                <p class="text-[10px] uppercase font-bold text-brand-muted">% Gordura</p>
+                <p class="text-2xl font-extrabold text-white mt-1">${formatDecimalBR(latest.gordura_pct)}<span class="text-xs font-semibold text-brand-muted ml-0.5">%</span></p>
+                <div class="mt-1.5">${deltaBadge(latest.gordura_pct, prev?.gordura_pct, '%')}</div>
+              </div>
+              <div class="bg-brand-card border border-brand-border rounded-2xl p-3.5">
+                <p class="text-[10px] uppercase font-bold text-brand-muted">Cintura</p>
+                <p class="text-2xl font-extrabold text-white mt-1">${formatDecimalBR(latest.cintura_cm)}<span class="text-xs font-semibold text-brand-muted ml-1">cm</span></p>
+                <div class="mt-1.5">${deltaBadge(latest.cintura_cm, prev?.cintura_cm, ' cm')}</div>
+              </div>
+              <div class="bg-brand-card border border-brand-border rounded-2xl p-3.5 flex flex-col justify-between">
+                <p class="text-[10px] uppercase font-bold text-brand-muted">Mobilidade</p>
+                <p class="text-sm font-extrabold text-emerald-400 mt-1">${latest.teste_mobilidade}</p>
+                <p class="text-[10px] text-brand-muted mt-1">Teste funcional</p>
+              </div>
+            </div>
+
+            <div class="bg-brand-card border-l-4 border-l-brand-red border border-brand-border rounded-2xl p-4 space-y-2.5">
+              <p class="text-[11px] font-bold uppercase tracking-wider text-brand-red">Observação do Treinador</p>
+              <p class="text-xs text-zinc-200 leading-relaxed">${latest.obs_treinador}</p>
+              <div class="pt-2 border-t border-brand-border flex items-center justify-between text-[11px]">
+                <span class="text-brand-muted">Próxima reavaliação</span>
+                <span class="font-bold text-white bg-brand-surface border border-brand-border px-2.5 py-0.5 rounded-full">${latest.proxima_reavaliacao}</span>
+              </div>
+            </div>
+          ` : `<div class="bg-brand-card border border-brand-border rounded-2xl p-5 text-center text-xs text-brand-muted">Nenhuma avaliação registrada.</div>`}
+
+          ${renderPosturalSection(state.currentStudentId)}
+        </div>
+      `;
+    }
+
+    function renderStudentShell() {
+      const student = getStudentById(state.currentStudentId);
+      const bodyHtml = state.studentTab === 'treino'
+        ? renderStudentTreino()
+        : state.studentTab === 'agenda'
+          ? renderStudentAgenda()
+          : renderStudentEvolucao();
+
+      const navBtn = (id, label, iconSvg) => {
+        const active = state.studentTab === id;
+        return `
+          <button type="button" onclick="switchStudentTab('${id}')"
+            class="flex flex-col items-center justify-center py-2 px-1 rounded-2xl transition-colors ${active ? 'text-brand-red bg-brand-redSoft font-bold' : 'text-brand-muted hover:text-white font-medium'}">
+            ${iconSvg}
+            <span class="text-[11px] mt-1 leading-none">${label}</span>
+          </button>
+        `;
+      };
+
+      return `
+        <header class="bg-brand-surface border-b border-brand-border px-4 py-3.5 shrink-0 z-20 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            ${renderCompactLogoSVG()}
+            <div class="min-w-0">
+              <p class="text-[10px] uppercase tracking-wider font-bold text-brand-red">VERSÃO 2.0 • ALUNO</p>
+              <h1 class="text-sm font-extrabold text-white truncate">${student.nome}</h1>
+              <p class="text-[11px] text-brand-muted truncate">${student.plano} • ${student.codigo_acesso}</p>
+            </div>
+          </div>
+          <button type="button" onclick="logout()"
+            class="text-[11px] font-bold text-brand-muted hover:text-white bg-brand-card border border-brand-border px-3 py-1.5 rounded-xl shrink-0">
+            Sair
+          </button>
+        </header>
+
+        <main class="flex-1 overflow-y-auto app-scroll px-4 pt-4 pb-24">
+          ${bodyHtml}
+        </main>
+
+        <nav class="bg-brand-surface border-t border-brand-border px-2 py-2 shrink-0 z-30 absolute sm:relative bottom-0 left-0 right-0">
+          <div class="grid grid-cols-3 gap-1">
+            ${navBtn('treino', 'Meu Treino', '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.5 6.5h11M6.5 17.5h11M4 10v4M20 10v4M7 8v8M17 8v8M2 11v2M22 11v2M7 12h10"/></svg>')}
+            ${navBtn('agenda', 'Agenda', '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>')}
+            ${navBtn('evolucao', 'Evolução', '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>')}
+          </div>
+        </nav>
+      `;
+    }
+
+    // =========================================================
+    // 7. MODO PROFESSOR
+    // =========================================================
+    function switchTeacherTab(tab) {
+      state.teacherTab = tab;
+      renderApp();
+    }
+
+    function changeTeacherStudent(id) {
+      state.teacherStudentId = id;
+      renderApp();
+    }
+
+    function changeTeacherFicha(ficha) {
+      state.teacherFicha = ficha;
+      renderApp();
+    }
+
+    function toggleCalcSection() {
+      state.showCalcSection = !state.showCalcSection;
+      renderApp();
+    }
+
+    function updateRMTest(idTreino, field, value) {
+      const test = getExerciseTest(idTreino);
+      if (field === 'carga_teste') {
+        test.carga_teste = value === '' ? '' : parseFloat(String(value).replace(',', '.')) || 0;
+      } else {
+        test.reps_teste = Math.max(1, Math.min(30, parseInt(value, 10) || 1));
+      }
+      persistState(STORAGE_KEYS.rmTestes, state.rmTestes, 'rmTestes', state.teacherStudentId);
+      renderApp();
+    }
+
+    function updatePeriodizacaoWeek(weekNum, field, value) {
+      const per = getStudentPeriodizacao(state.teacherStudentId);
+      const w = per.weeks.find(item => item.week === weekNum);
+      if (!w) return;
+      w[field] = parseInt(value, 10) || (field === 'intensity' ? 70 : 80);
+      persistState(STORAGE_KEYS.periodizacao, state.periodizacao, 'periodizacao', state.teacherStudentId);
+      renderApp();
+    }
+
+    function applyWeekToStudent(weekNum) {
+      const per = getStudentPeriodizacao(state.teacherStudentId);
+      per.activeWeek = weekNum;
+      persistState(STORAGE_KEYS.periodizacao, state.periodizacao, 'periodizacao', state.teacherStudentId);
+      state.selectedWeekPreview = weekNum;
+      renderApp();
+      showToast(`Semana ${weekNum} aplicada ao treino do aluno!`);
+    }
+
+    function addTeacherExercise(event) {
+      event.preventDefault();
+      const exercicio = document.getElementById('t-ex-nome').value.trim();
+      const series = parseInt(document.getElementById('t-ex-series').value, 10) || 3;
+      const repeticoes = document.getElementById('t-ex-reps').value.trim() || '12';
+      const carga_ref = document.getElementById('t-ex-carga').value.trim() || 'Livre';
+      const descanso = document.getElementById('t-ex-desc').value.trim() || '60s';
+      const observacao = document.getElementById('t-ex-obs').value.trim();
+
+      if (!exercicio) return;
+      const existing = state.treinos.filter(t => t.id_aluno === state.teacherStudentId && t.ficha === state.teacherFicha);
+      state.treinos.push({
+        id_treino: 'T' + Date.now(),
+        id_aluno: state.teacherStudentId,
+        ficha: state.teacherFicha,
+        ordem: existing.length + 1,
+        exercicio,
+        series,
+        repeticoes,
+        carga_ref,
+        descanso,
+        observacao
+      });
+      persistState(STORAGE_KEYS.treinos, state.treinos, 'treinos', 'GLOBAL');
+      renderApp();
+      showToast('Exercício adicionado!');
+    }
+
+    function updateExerciseField(idTreino, field, value) {
+      const item = state.treinos.find(t => t.id_treino === idTreino);
+      if (!item) return;
+      item[field] = field === 'series' ? (parseInt(value, 10) || 1) : value;
+      persistState(STORAGE_KEYS.treinos, state.treinos, 'treinos', 'GLOBAL');
+    }
+
+    function deleteTeacherExercise(idTreino) {
+      state.treinos = state.treinos.filter(t => t.id_treino !== idTreino);
+      persistState(STORAGE_KEYS.treinos, state.treinos, 'treinos', 'GLOBAL');
+      renderApp();
+      showToast('Exercício removido.');
+    }
+
+    function addTeacherAgendaSession(event) {
+      event.preventDefault();
+      const data_br = document.getElementById('t-ag-data').value.trim();
+      const dia_semana = document.getElementById('t-ag-dia').value.trim() || 'Aula Extra';
+      const hora = document.getElementById('t-ag-hora').value.trim();
+      const tipo_aula = document.getElementById('t-ag-tipo').value;
+      const vagas_total = parseInt(document.getElementById('t-ag-vagas').value, 10) || 6;
+      const obs = document.getElementById('t-ag-obs').value.trim();
+
+      if (!data_br || !hora) return;
+      state.agendaSessions.unshift({
+        id_sessao: 'S' + Date.now(),
+        data: '2026-12-30',
+        data_br,
+        dia_semana,
+        hora,
+        tipo_aula,
+        vagas_total,
+        vagas_ocupadas: 0,
+        status: 'Disponível',
+        obs
+      });
+      persistState(STORAGE_KEYS.agenda, state.agendaSessions, 'agenda', 'GLOBAL');
+      renderApp();
+      showToast('Nova sessão criada!');
+    }
+
+    function updateAgendaField(idSessao, field, value) {
+      const s = state.agendaSessions.find(item => item.id_sessao === idSessao);
+      if (!s) return;
+      if (field === 'vagas_total' || field === 'vagas_ocupadas') {
+        s[field] = Math.max(0, parseInt(value, 10) || 0);
+      } else {
+        s[field] = value;
+      }
+      persistState(STORAGE_KEYS.agenda, state.agendaSessions, 'agenda', 'GLOBAL');
+    }
+
+    function deleteAgendaSession(idSessao) {
+      state.agendaSessions = state.agendaSessions.filter(s => s.id_sessao !== idSessao);
+      persistState(STORAGE_KEYS.agenda, state.agendaSessions, 'agenda', 'GLOBAL');
+      renderApp();
+      showToast('Sessão removida.');
+    }
+
+    function saveTeacherEvaluation(event) {
+      event.preventDefault();
+      const peso_kg = parseFloat(document.getElementById('t-av-peso').value.replace(',', '.')) || 0;
+      const gordura_pct = parseFloat(document.getElementById('t-av-gordura').value.replace(',', '.')) || 0;
+      const cintura_cm = parseFloat(document.getElementById('t-av-cintura').value.replace(',', '.')) || 0;
+      const teste_mobilidade = document.getElementById('t-av-mob').value.trim();
+      const obs_treinador = document.getElementById('t-av-obs').value.trim();
+      const proxima_reavaliacao = document.getElementById('t-av-prox').value.trim();
+
+      const now = new Date();
+      const dataISO = now.toISOString().slice(0, 10);
+      const dataBR = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+
+      state.avaliacoes.unshift({
+        id_avaliacao: 'AV' + Date.now(),
+        id_aluno: state.teacherStudentId,
+        data: dataISO,
+        data_br: dataBR,
+        peso_kg,
+        gordura_pct,
+        cintura_cm,
+        teste_mobilidade,
+        obs_treinador,
+        proxima_reavaliacao
+      });
+      persistState(STORAGE_KEYS.avaliacoes, state.avaliacoes, 'avaliacoes', 'GLOBAL');
+      renderApp();
+      showToast('Avaliação atualizada para o aluno!');
+    }
+
+    function renderTeacherTreinos() {
+      const list = state.treinos
+        .filter(t => t.id_aluno === state.teacherStudentId && t.ficha === state.teacherFicha)
+        .sort((a, b) => a.ordem - b.ordem);
+      const per = getStudentPeriodizacao(state.teacherStudentId);
+      const activeWeekCfg = per.weeks.find(w => w.week === per.activeWeek) || per.weeks[0];
+
+      const fichaBtns = ['A', 'B', 'C'].map(f => `
+        <button type="button" onclick="changeTeacherFicha('${f}')"
+          class="flex-1 py-2 rounded-xl text-xs font-bold border ${state.teacherFicha === f ? 'bg-brand-red text-white border-brand-red' : 'bg-brand-card text-brand-muted border-brand-border'}">
+          Ficha ${f}
+        </button>
+      `).join('');
+
+      const rmCards = list.map(ex => {
+        const test = getExerciseTest(ex.id_treino);
+        const carga = parseFloat(test.carga_teste) || 0;
+        const reps = parseInt(test.reps_teste, 10) || 10;
+        const pctTeste = getTestPctFromReps(reps);
+        const rm1 = calc1RM(carga, reps);
+        const weekLoad = calcWeekLoad(rm1, activeWeekCfg.intensity);
+        const weekReps = calcWeekReps(activeWeekCfg.intensity, activeWeekCfg.work);
+
+        return `
+          <div class="bg-brand-surface border border-brand-border rounded-xl p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-[11px] font-bold text-white truncate">${ex.exercicio}</p>
+              <span class="text-[10px] font-extrabold ${rm1 > 0 ? 'text-brand-red bg-brand-redSoft' : 'text-brand-muted bg-brand-card'} px-2 py-0.5 rounded-md shrink-0">
+                1RM: ${rm1 > 0 ? formatDecimalBR(rm1) + ' kg' : '—'}
+              </span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 items-end">
+              <div>
+                <label class="block text-[9px] text-brand-muted mb-0.5">Carga teste (kg)</label>
+                <input type="number" step="0.5" value="${test.carga_teste}" onchange="updateRMTest('${ex.id_treino}', 'carga_teste', this.value)"
+                  placeholder="Ex: 10" class="dark-input w-full rounded-lg px-2 py-1.5 text-xs">
+              </div>
+              <div>
+                <label class="block text-[9px] text-brand-muted mb-0.5">Reps (1–30)</label>
+                <input type="number" min="1" max="30" value="${reps}" onchange="updateRMTest('${ex.id_treino}', 'reps_teste', this.value)"
+                  class="dark-input w-full rounded-lg px-2 py-1.5 text-xs">
+              </div>
+              <div class="bg-brand-card border border-brand-border rounded-lg px-2 py-1.5 text-center">
+                <p class="text-[9px] text-brand-muted leading-none">% Teste</p>
+                <p class="text-xs font-extrabold text-white mt-0.5">${pctTeste}%</p>
+              </div>
+            </div>
+            ${rm1 > 0 ? `
+              <p class="text-[10px] text-zinc-300 bg-brand-card/70 border border-brand-border rounded-lg px-2.5 py-1.5">
+                Na <strong>Semana ${per.activeWeek}</strong> (${activeWeekCfg.intensity}% int. · ${activeWeekCfg.work}% trab.):
+                <strong class="text-white">${formatDecimalBR(weekLoad)} kg × ${weekReps} reps</strong>
+              </p>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      const weekRows = per.weeks.map(w => {
+        const isCurrent = w.week === per.activeWeek;
+        const maxR = getMaxRepsFromIntensity(w.intensity);
+        const targetR = calcWeekReps(w.intensity, w.work);
+        return `
+          <div class="bg-brand-surface border ${isCurrent ? 'border-brand-red' : 'border-brand-border'} rounded-xl p-2.5 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-extrabold ${isCurrent ? 'text-brand-red' : 'text-white'}">Semana ${w.week}</span>
+                ${isCurrent ? '<span class="text-[9px] font-bold bg-brand-red text-white px-2 py-0.5 rounded-full">Ativa</span>' : ''}
+              </div>
+              <button type="button" onclick="applyWeekToStudent(${w.week})"
+                class="text-[10px] font-bold px-2.5 py-1 rounded-lg transition-colors ${isCurrent ? 'bg-white/10 text-white' : 'bg-brand-red hover:bg-brand-redHover text-white'}">
+                ${isCurrent ? 'Aplicada' : 'Aplicar S' + w.week}
+              </button>
+            </div>
+            <div class="grid grid-cols-3 gap-2 items-end">
+              <div>
+                <label class="block text-[9px] text-brand-muted mb-0.5">% Intensidade</label>
+                <select onchange="updatePeriodizacaoWeek(${w.week}, 'intensity', this.value)" class="dark-input w-full rounded-lg px-1.5 py-1.5 text-[11px] font-semibold">
+                  ${INTENSITY_OPTIONS.map(p => `<option value="${p}" ${w.intensity === p ? 'selected' : ''}>${p}%</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="block text-[9px] text-brand-muted mb-0.5">% Trabalho</label>
+                <input type="number" min="40" max="100" step="5" value="${w.work}" onchange="updatePeriodizacaoWeek(${w.week}, 'work', this.value)"
+                  class="dark-input w-full rounded-lg px-2 py-1.5 text-[11px] font-semibold">
+              </div>
+              <div class="bg-brand-card border border-brand-border rounded-lg px-2 py-1 text-center">
+                <p class="text-[9px] text-brand-muted leading-none">${maxR} RM máx.</p>
+                <p class="text-[11px] font-extrabold text-emerald-400 mt-0.5">${targetR} reps</p>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const rows = list.map(ex => `
+        <div class="bg-brand-card border border-brand-border rounded-2xl p-3.5 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <input type="text" value="${ex.exercicio}" onchange="updateExerciseField('${ex.id_treino}', 'exercicio', this.value)"
+              class="dark-input flex-1 rounded-xl px-2.5 py-1.5 text-xs font-bold">
+            <button type="button" onclick="deleteTeacherExercise('${ex.id_treino}')"
+              class="text-[10px] font-bold text-red-400 bg-brand-redSoft px-2.5 py-1.5 rounded-xl">Excluir</button>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <input type="number" value="${ex.series}" onchange="updateExerciseField('${ex.id_treino}', 'series', this.value)" placeholder="Séries"
+              class="dark-input rounded-xl px-2.5 py-1.5 text-xs">
+            <input type="text" value="${ex.repeticoes}" onchange="updateExerciseField('${ex.id_treino}', 'repeticoes', this.value)" placeholder="Reps"
+              class="dark-input rounded-xl px-2.5 py-1.5 text-xs">
+            <input type="text" value="${ex.carga_ref}" onchange="updateExerciseField('${ex.id_treino}', 'carga_ref', this.value)" placeholder="Carga"
+              class="dark-input rounded-xl px-2.5 py-1.5 text-xs">
+          </div>
+          <input type="text" value="${ex.observacao || ''}" onchange="updateExerciseField('${ex.id_treino}', 'observacao', this.value)" placeholder="Observação"
+            class="dark-input w-full rounded-xl px-2.5 py-1.5 text-[11px]">
+        </div>
+      `).join('');
+
+      return `
+        <div class="fade-in space-y-4">
+          <div class="flex gap-2">${fichaBtns}</div>
+
+          <div class="bg-brand-card border border-brand-red/40 rounded-2xl overflow-hidden">
+            <button type="button" onclick="toggleCalcSection()"
+              class="w-full px-4 py-3 flex items-center justify-between gap-2 bg-brand-redSoft hover:bg-brand-red/20 transition-colors">
+              <div class="text-left">
+                <p class="text-xs font-extrabold text-white">Calculadora de Carga &amp; 8 Semanas</p>
+                <p class="text-[10px] text-red-200">Teste de RM → 1RM (100%) → Semana ${per.activeWeek} ativa</p>
+              </div>
+              <span class="text-xs font-bold text-white">${state.showCalcSection ? 'Ocultar' : 'Abrir'}</span>
+            </button>
+
+            ${state.showCalcSection ? `
+              <div class="p-3.5 space-y-4 border-t border-brand-border">
+                <div class="space-y-2">
+                  <p class="text-[11px] font-bold uppercase text-brand-muted">1. Teste de Repetições Máximas (Ficha ${state.teacherFicha})</p>
+                  ${rmCards || '<p class="text-[11px] text-brand-muted">Adicione exercícios abaixo para calcular.</p>'}
+                </div>
+
+                <div class="space-y-2 pt-2 border-t border-brand-border">
+                  <div class="flex items-center justify-between">
+                    <p class="text-[11px] font-bold uppercase text-brand-muted">2. Periodização (Semanas 1 a 8)</p>
+                    <span class="text-[10px] text-zinc-400">Aplicada: S${per.activeWeek}</span>
+                  </div>
+                  <div class="space-y-2">${weekRows}</div>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <form onsubmit="addTeacherExercise(event)" class="bg-brand-card border border-brand-border rounded-2xl p-4 space-y-2.5">
+            <p class="text-xs font-bold text-white">+ Novo exercício na Ficha ${state.teacherFicha}</p>
+            <input id="t-ex-nome" type="text" required placeholder="Nome do exercício" class="dark-input w-full rounded-xl px-3 py-2 text-xs">
+            <div class="grid grid-cols-3 gap-2">
+              <input id="t-ex-series" type="number" placeholder="Séries" value="3" class="dark-input rounded-xl px-2.5 py-2 text-xs">
+              <input id="t-ex-reps" type="text" placeholder="Reps" value="10–12" class="dark-input rounded-xl px-2.5 py-2 text-xs">
+              <input id="t-ex-carga" type="text" placeholder="Carga" value="20 kg" class="dark-input rounded-xl px-2.5 py-2 text-xs">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="t-ex-desc" type="text" placeholder="Descanso (ex: 60s)" value="60s" class="dark-input rounded-xl px-2.5 py-2 text-xs">
+              <input id="t-ex-obs" type="text" placeholder="Observação rápida" class="dark-input rounded-xl px-2.5 py-2 text-xs">
+            </div>
+            <button type="submit" class="w-full bg-brand-red hover:bg-brand-redHover text-white font-bold text-xs py-2.5 rounded-xl">
+              Adicionar à Ficha ${state.teacherFicha}
+            </button>
+          </form>
+
+          <div class="space-y-2.5">
+            <p class="text-[11px] font-bold uppercase text-brand-muted">Exercícios atuais (sincronização automática)</p>
+            ${rows || '<p class="text-xs text-brand-muted">Nenhum exercício nesta ficha.</p>'}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTeacherAgenda() {
+      const rows = state.agendaSessions.map(s => `
+        <div class="bg-brand-card border border-brand-border rounded-2xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <p class="text-xs font-bold text-white">${s.data_br} • ${s.hora} — ${s.tipo_aula}</p>
+              <p class="text-[10px] text-brand-muted">${s.dia_semana}</p>
+            </div>
+            <button type="button" onclick="deleteAgendaSession('${s.id_sessao}')"
+              class="text-[10px] font-bold text-red-400 bg-brand-redSoft px-2.5 py-1 rounded-lg">Remover</button>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <select onchange="updateAgendaField('${s.id_sessao}', 'status', this.value)" class="dark-input rounded-xl px-2 py-1.5 text-[11px]">
+              ${['Disponível', 'Confirmado', 'Pendente', 'Lotado'].map(st => `<option value="${st}" ${s.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+            </select>
+            <input type="number" value="${s.vagas_ocupadas}" onchange="updateAgendaField('${s.id_sessao}', 'vagas_ocupadas', this.value)" title="Vagas ocupadas"
+              class="dark-input rounded-xl px-2 py-1.5 text-[11px]">
+            <input type="number" value="${s.vagas_total}" onchange="updateAgendaField('${s.id_sessao}', 'vagas_total', this.value)" title="Vagas totais"
+              class="dark-input rounded-xl px-2 py-1.5 text-[11px]">
+          </div>
+        </div>
+      `).join('');
+
+      return `
+        <div class="fade-in space-y-4">
+          <form onsubmit="addTeacherAgendaSession(event)" class="bg-brand-card border border-brand-border rounded-2xl p-4 space-y-2.5">
+            <p class="text-xs font-bold text-white">+ Criar nova sessão na Agenda</p>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="t-ag-data" type="text" required placeholder="Data (ex: 03/01)" class="dark-input rounded-xl px-3 py-2 text-xs">
+              <input id="t-ag-hora" type="text" required placeholder="Hora (ex: 18:00)" class="dark-input rounded-xl px-3 py-2 text-xs">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="t-ag-dia" type="text" placeholder="Dia (ex: Domingo)" class="dark-input rounded-xl px-3 py-2 text-xs">
+              <select id="t-ag-tipo" class="dark-input rounded-xl px-3 py-2 text-xs">
+                <option value="Personal">Personal</option>
+                <option value="Mobilidade Aberta">Mobilidade Aberta</option>
+                <option value="Liberação">Liberação</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <input id="t-ag-vagas" type="number" value="6" placeholder="Vagas" class="dark-input rounded-xl px-3 py-2 text-xs">
+              <input id="t-ag-obs" type="text" placeholder="Observação" class="dark-input col-span-2 rounded-xl px-3 py-2 text-xs">
+            </div>
+            <button type="submit" class="w-full bg-brand-red hover:bg-brand-redHover text-white font-bold text-xs py-2.5 rounded-xl">
+              Publicar Horário
+            </button>
+          </form>
+
+          <div class="space-y-2.5">
+            <p class="text-[11px] font-bold uppercase text-brand-muted">Sessões (Status / Ocupadas / Total)</p>
+            ${rows}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTeacherAvaliacao() {
+      const latest = state.avaliacoes
+        .filter(av => av.id_aluno === state.teacherStudentId)
+        .sort((a, b) => b.data.localeCompare(a.data))[0] || {};
+
+      return `
+        <div class="fade-in space-y-4">
+          <form onsubmit="saveTeacherEvaluation(event)" class="bg-brand-card border border-brand-border rounded-2xl p-4 space-y-2.5">
+            <p class="text-xs font-bold text-white">Atualizar Avaliação Física</p>
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="text-[10px] text-brand-muted">Peso (kg)</label>
+                <input id="t-av-peso" type="text" value="${latest.peso_kg || ''}" class="dark-input w-full rounded-xl px-2.5 py-2 text-xs">
+              </div>
+              <div>
+                <label class="text-[10px] text-brand-muted">% Gordura</label>
+                <input id="t-av-gordura" type="text" value="${latest.gordura_pct || ''}" class="dark-input w-full rounded-xl px-2.5 py-2 text-xs">
+              </div>
+              <div>
+                <label class="text-[10px] text-brand-muted">Cintura (cm)</label>
+                <input id="t-av-cintura" type="text" value="${latest.cintura_cm || ''}" class="dark-input w-full rounded-xl px-2.5 py-2 text-xs">
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[10px] text-brand-muted">Mobilidade</label>
+                <input id="t-av-mob" type="text" value="${latest.teste_mobilidade || ''}" placeholder="Ex: 8,5 / 10 (Bom)" class="dark-input w-full rounded-xl px-2.5 py-2 text-xs">
+              </div>
+              <div>
+                <label class="text-[10px] text-brand-muted">Próxima reavaliação</label>
+                <input id="t-av-prox" type="text" value="${latest.proxima_reavaliacao || ''}" placeholder="Ex: 15/03/2027" class="dark-input w-full rounded-xl px-2.5 py-2 text-xs">
+              </div>
+            </div>
+            <div>
+              <label class="text-[10px] text-brand-muted">Observação do treinador</label>
+              <textarea id="t-av-obs" rows="2" class="dark-input w-full rounded-xl px-2.5 py-2 text-xs resize-none">${latest.obs_treinador || ''}</textarea>
+            </div>
+            <button type="submit" class="w-full bg-brand-red hover:bg-brand-redHover text-white font-bold text-xs py-2.5 rounded-xl">
+              Salvar Nova Avaliação
+            </button>
+          </form>
+
+          ${renderPosturalSection(state.teacherStudentId)}
+        </div>
+      `;
+    }
+
+    function renderTeacherShell() {
+      const bodyHtml = state.teacherTab === 'treinos'
+        ? renderTeacherTreinos()
+        : state.teacherTab === 'agenda'
+          ? renderTeacherAgenda()
+          : renderTeacherAvaliacao();
+
+      const tabBtn = (id, label) => `
+        <button type="button" onclick="switchTeacherTab('${id}')"
+          class="flex-1 py-2 rounded-xl text-xs font-bold transition-colors ${state.teacherTab === id ? 'bg-brand-red text-white' : 'text-brand-muted hover:text-white'}">
+          ${label}
+        </button>
+      `;
+
+      return `
+        <header class="bg-brand-surface border-b border-brand-border px-4 py-3.5 shrink-0 space-y-3">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              ${renderCompactLogoSVG()}
+              <div>
+                <p class="text-[10px] uppercase tracking-wider font-bold text-brand-red">VERSÃO 2.0 • ADMIN</p>
+                <h1 class="text-sm font-extrabold text-white">Painel do Professor</h1>
+              </div>
+
+            <button type="button" onclick="openNewStudentModal()" class="px-3 py-1.5 rounded-lg bg-brand-red text-white text-xs font-bold">+ Novo aluno</button>
+
+            </div>
+            <button type="button" onclick="logout()"
+              class="text-[11px] font-bold text-brand-muted hover:text-white bg-brand-card border border-brand-border px-3 py-1.5 rounded-xl">
+              Sair
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <label for="teacher-student-select" class="text-[11px] text-brand-muted font-semibold whitespace-nowrap">Aluno:</label>
+            <select id="teacher-student-select" onchange="changeTeacherStudent(this.value)"
+              class="dark-input flex-1 rounded-xl px-3 py-1.5 text-xs font-semibold">
+              ${state.alunos.map(a => `<option value="${a.id_aluno}" ${state.teacherStudentId === a.id_aluno ? 'selected' : ''}>${a.nome} (${a.id_aluno})</option>`).join('')}
+            </select>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1 bg-brand-bg p-1 rounded-2xl border border-brand-border">
+            ${tabBtn('treinos', 'Treinos')}
+            ${tabBtn('agenda', 'Agenda')}
+            ${tabBtn('avaliacao', 'Avaliação')}
+          </div>
+        </header>
+
+        <main class="flex-1 overflow-y-auto app-scroll px-4 pt-4 pb-8">
+          ${bodyHtml}
+        </main>
+      `;
+    }
+
+    // =========================================================
+    // 8. RENDERIZAÇÃO PRINCIPAL
+    // =========================================================
+    function renderApp() {
+      const root = document.getElementById('app-root');
+      if (!root) return;
+      if (state.role === 'student') {
+        root.innerHTML = renderStudentShell();
+      } else if (state.role === 'teacher') {
+        root.innerHTML = renderTeacherShell();
+      } else {
+        root.innerHTML = renderLoginScreen();
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      renderApp();
+      await syncFromSupabase();
+      renderApp();
+    });
+  </script>
+
+<script>
+async function openNewStudentModal() {
+  const nome = (prompt('Nome do aluno:') || '').trim();
+  if (!nome) return;
+
+  const codigoRaw = (prompt('Código de acesso (ex.: A002):') || '').trim().toUpperCase();
+  if (!codigoRaw) return;
+
+  const plano = (prompt('Plano (ex.: Plano Padrão):') || 'Plano Padrão').trim() || 'Plano Padrão';
+  const fichaAtual = (prompt('Ficha inicial (A, B ou C):') || 'A').trim().toUpperCase() || 'A';
+
+  const novoAluno = {
+    id_aluno: 'ALU_' + Date.now(),
+    nome,
+    iniciais: nome.slice(0, 2).toUpperCase(),
+    codigo_acesso: codigoRaw,
+    status: 'Ativo',
+    ficha_atual: fichaAtual,
+    plano
+  };
+
+  if (typeof sbClient !== 'undefined' && sbClient) {
+    const { error } = await sbClient
+      .from('alunos')
+      .upsert(novoAluno, { onConflict: 'codigo_acesso' });
+
+    if (error) {
+      alert('Erro ao gravar no Supabase: ' + error.message);
+      return;
+    }
+  }
+
+  if (typeof syncFromSupabase === 'function') {
+    await syncFromSupabase();
+  }
+  if (typeof renderApp === 'function') {
+    renderApp();
+  }
+
+  alert('Aluno registado: ' + nome + ' (' + codigoRaw + ')');
+}
+</script>
+</body>
+</html>
+	
+	
